@@ -222,7 +222,7 @@ const imagePaths = cli.flags.image as Array<string> | undefined;
 
 config = {
   ...config,
-  model: model ?? config.model,
+  model: model ?? process.env.CODEX_MODEL ?? config.model,
   provider: provider ?? config.provider,
 };
 
