@@ -1,0 +1,119 @@
+version: "3"
+
+vars:
+  PKG_DIR: codex-cli
+  DIST_DIR: "{{.PKG_DIR}}/dist"
+  SRC_DIR: "{{.PKG_DIR}}/src"
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmd: task --list
+
+  install:
+    desc: Install dependencies
+    dir: "{{.PKG_DIR}}"
+    cmd: bun install
+
+  build:
+    desc: Build the CLI and SSE agent bundles
+    deps: [build:cli, build:sse]
+
+  build:cli:
+    desc: Build the main CLI bundle
+    dir: "{{.PKG_DIR}}"
+    cmds:
+      - bun run build.mjs
+
+  build:sse:
+    desc: Build the SSE agent bundle
+    dir: "{{.PKG_DIR}}"
+    cmds:
+      - bun build --target=bun --outdir={{.DIST_DIR}} --entrypoint={{.SRC_DIR}}/sse-agent.ts
+    sources:
+      - "{{.SRC_DIR}}/**/*.ts"
+      - "{{.SRC_DIR}}/**/*.tsx"
+    generates:
+      - "{{.DIST_DIR}}/sse-agent.js"
+
+  dev:
+    desc: Run in development watch mode
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run dev
+
+  test:
+    desc: Run tests
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run test
+
+  test:watch:
+    desc: Run tests in watch mode
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run test:watch
+
+  lint:
+    desc: Run linter
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run lint
+
+  lint:fix:
+    desc: Fix lint issues
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run lint:fix
+
+  typecheck:
+    desc: Run TypeScript type checking
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run typecheck
+
+  format:
+    desc: Check formatting
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run format
+
+  format:fix:
+    desc: Fix formatting
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run format:fix
+
+  check:
+    desc: Run all checks (test, lint, typecheck)
+    deps: [test, lint, typecheck]
+
+  clean:
+    desc: Clean build artifacts
+    cmd: rm -rf {{.DIST_DIR}}
+
+  sse-agent:
+    desc: Run the SSE agent with a prompt
+    dir: "{{.PKG_DIR}}"
+    cmd: bun run {{.SRC_DIR}}/sse-agent.ts "{{.CLI_ARGS}}"
+
+  # ─── Docker image build & push ────────────────────────────────────────
+  docker:build:
+    desc: Build the Docker image locally
+    vars:
+      TAG: '{{.TAG | default (printf "0.1.32-%s" (now | date "20060102-150405"))}}'
+      REGISTRY: '{{.REGISTRY | default "ghcr.io/peterlodri-sec"}}'
+    cmds:
+      - docker buildx build --platform=linux/amd64 -t {{.REGISTRY}}/open-codex-agent:{{.TAG}} .
+
+  docker:push:
+    desc: Build and push the Docker image to registry
+    vars:
+      TAG: '{{.TAG | default (printf "0.1.32-%s" (now | date "20060102-150405"))}}'
+      REGISTRY: '{{.REGISTRY | default "ghcr.io/peterlodri-sec"}}'
+    cmds:
+      - docker buildx build --platform=linux/amd64 --push -t {{.REGISTRY}}/open-codex-agent:{{.TAG}} .
+    preconditions:
+      - sh: "docker buildx ls >/dev/null 2>&1 || docker buildx create --use"
+
+  docker:build:multi:
+    desc: Build multi-arch (amd64 + arm64) and push
+    vars:
+      TAG: '{{.TAG | default (printf "0.1.32-%s" (now | date "20060102-150405"))}}'
+      REGISTRY: '{{.REGISTRY | default "ghcr.io/peterlodri-sec"}}'
+    cmds:
+      - docker buildx build --platform=linux/amd64,linux/arm64 --push -t {{.REGISTRY}}/open-codex-agent:{{.TAG}} -t {{.REGISTRY}}/open-codex-agent:latest .
+    preconditions:
+      - sh: "docker buildx ls >/dev/null 2>&1 || docker buildx create --use"
